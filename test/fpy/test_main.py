@@ -368,8 +368,9 @@ def test_compile_main_binary_output(monkeypatch, tmp_path, capsys):
 
 def test_assemble_main_missing_input(tmp_path, capsys):
     source = tmp_path / "seq.fpybc"
+    dict_path = tmp_path / "dict.json"
     with pytest.raises(SystemExit) as exc:
-        fpy_main.assemble_main([str(source)])
+        fpy_main.assemble_main([str(source), "--dictionary", str(dict_path)])
     assert exc.value.code == 1
     captured = capsys.readouterr()
     assert "does not exist" in captured.out
@@ -378,7 +379,13 @@ def test_assemble_main_missing_input(tmp_path, capsys):
 def test_assemble_main_writes_binary(monkeypatch, tmp_path, capsys):
     source = tmp_path / "seq.fpybc"
     source.write_text("bc")
+    dict_path = tmp_path / "dict.json"
 
+    monkeypatch.setattr(
+        fpy_main,
+        "get_base_compile_state",
+        lambda dictionary, seq_maps=None, **kwargs: "STATE",
+    )
     monkeypatch.setattr(fpy_main, "fpybc_parse", lambda text: ["body"])
     monkeypatch.setattr(fpy_main, "assemble", lambda body: ["dirs"])
     monkeypatch.setattr(
@@ -387,7 +394,7 @@ def test_assemble_main_writes_binary(monkeypatch, tmp_path, capsys):
         lambda directives: (b"\x03\x04\x05", 0x1234),
     )
 
-    fpy_main.assemble_main([str(source)])
+    fpy_main.assemble_main([str(source), "--dictionary", str(dict_path)])
 
     output_path = source.with_suffix(".bin")
     assert output_path.read_bytes() == b"\x03\x04\x05"
@@ -397,8 +404,9 @@ def test_assemble_main_writes_binary(monkeypatch, tmp_path, capsys):
 
 def test_disassemble_main_missing_input(tmp_path, capsys):
     source = tmp_path / "seq.bin"
+    dict_path = tmp_path / "dict.json"
     with pytest.raises(SystemExit) as exc:
-        fpy_main.disassemble_main([str(source)])
+        fpy_main.disassemble_main([str(source), "--dictionary", str(dict_path)])
     assert exc.value.code == 1
     captured = capsys.readouterr()
     assert "does not exist" in captured.out
@@ -407,11 +415,17 @@ def test_disassemble_main_missing_input(tmp_path, capsys):
 def test_disassemble_main_writes_text(monkeypatch, tmp_path, capsys):
     source = tmp_path / "seq.bin"
     source.write_bytes(b"data")
+    dict_path = tmp_path / "dict.json"
 
+    monkeypatch.setattr(
+        fpy_main,
+        "get_base_compile_state",
+        lambda dictionary, seq_maps=None, **kwargs: "STATE",
+    )
     monkeypatch.setattr(fpy_main, "deserialize_directives", lambda data: (["dirs"], []))
     monkeypatch.setattr(fpy_main, "fpybc_directives_to_fpyasm", lambda dirs: "FPYBC")
 
-    fpy_main.disassemble_main([str(source)])
+    fpy_main.disassemble_main([str(source), "--dictionary", str(dict_path)])
 
     output_path = source.with_suffix(".fpybc")
     assert output_path.read_text() == "FPYBC"

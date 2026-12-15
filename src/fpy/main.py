@@ -331,6 +331,13 @@ def assemble_main(args: list[str] = None):
         default=None,
         help="The output .bin path",
     )
+    arg_parser.add_argument(
+        "-d",
+        "--dictionary",
+        type=Path,
+        required=True,
+        help="The FPrime dictionary .json file",
+    )
 
     if args is not None:
         args = arg_parser.parse_args(args)
@@ -340,6 +347,16 @@ def assemble_main(args: list[str] = None):
     if not args.input.exists():
         print(f"Input file {args.input} does not exist")
         exit(1)
+
+    # Sync the user-configurable bytecode types (notably FwSizeStoreType) from
+    # the dictionary before serializing. Directive argument lengths are written
+    # with FwSizeStoreType's width, which defaults to U16 but is U32 in many
+    # deployments; without this sync serialize_directives emits the wrong width.
+    try:
+        get_base_compile_state(str(args.dictionary.resolve()))
+    except fpy.error.DictionaryError as e:
+        print(e, file=sys.stderr)
+        sys.exit(1)
 
     body = fpybc_parse(args.input.read_text(encoding="utf-8"))
     directives = assemble(body)
@@ -371,6 +388,13 @@ def disassemble_main(args: list[str] = None):
         default=None,
         help="The output .fpybc path",
     )
+    arg_parser.add_argument(
+        "-d",
+        "--dictionary",
+        type=Path,
+        required=True,
+        help="The FPrime dictionary .json file",
+    )
 
     if args is not None:
         args = arg_parser.parse_args(args)
@@ -380,6 +404,16 @@ def disassemble_main(args: list[str] = None):
     if not args.input.exists():
         print(f"Input file {args.input} does not exist")
         exit(1)
+
+    # Sync the user-configurable bytecode types (notably FwSizeStoreType) from
+    # the dictionary before deserializing. Directive argument lengths are stored
+    # with FwSizeStoreType's width, which defaults to U16 but is U32 in many
+    # deployments; without this sync deserialize_directives misreads them.
+    try:
+        get_base_compile_state(str(args.dictionary.resolve()))
+    except fpy.error.DictionaryError as e:
+        print(e, file=sys.stderr)
+        sys.exit(1)
 
     dirs, _ = deserialize_directives(args.input.read_bytes())
     fpybc = fpybc_directives_to_fpyasm(dirs)
